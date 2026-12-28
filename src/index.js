@@ -22,6 +22,10 @@ client.on(Events.InteractionCreate, async interaction => {
   try {
     const { commandName } = interaction;
 
+    if (commandName === 'help') {
+      return interaction.reply({ content: '**أوامر Neom787**\\n`/ping` — سرعة الاستجابة\\n`/server` — معلومات السيرفر\\n`/user` — معلومات حسابك\\n`/say` — إرسال رسالة\\n`/clear` — حذف رسائل\\n`/kick` — طرد عضو\\n`/ban` — حظر عضو', ephemeral: true });
+    }
+
     if (commandName === 'ping') {
       return interaction.reply(`🏓 Pong! ${client.ws.ping}ms`);
     }
