@@ -1,0 +1,23 @@
+const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
+
+const commands = [
+  new SlashCommandBuilder().setName('ping').setDescription('يعرض سرعة استجابة البوت'),
+  new SlashCommandBuilder().setName('server').setDescription('يعرض معلومات السيرفر'),
+  new SlashCommandBuilder().setName('user').setDescription('يعرض معلومات حسابك'),
+  new SlashCommandBuilder().setName('say').setDescription('يرسل رسالة باسم البوت')
+    .addStringOption(o => o.setName('text').setDescription('نص الرسالة').setRequired(true))
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages),
+  new SlashCommandBuilder().setName('clear').setDescription('يحذف عددًا من الرسائل')
+    .addIntegerOption(o => o.setName('amount').setDescription('عدد الرسائل من 1 إلى 100').setMinValue(1).setMaxValue(100).setRequired(true))
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages),
+  new SlashCommandBuilder().setName('kick').setDescription('طرد عضو')
+    .addUserOption(o => o.setName('member').setDescription('العضو').setRequired(true))
+    .addStringOption(o => o.setName('reason').setDescription('السبب'))
+    .setDefaultMemberPermissions(PermissionFlagsBits.KickMembers),
+  new SlashCommandBuilder().setName('ban').setDescription('حظر عضو')
+    .addUserOption(o => o.setName('member').setDescription('العضو').setRequired(true))
+    .addStringOption(o => o.setName('reason').setDescription('السبب'))
+    .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
+].map(c => c.toJSON());
+
+module.exports = commands;
