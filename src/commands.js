@@ -1,6 +1,7 @@
 const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
 
 const commands = [
+  new SlashCommandBuilder().setName('help').setDescription('يعرض قائمة أوامر البوت'),
   new SlashCommandBuilder().setName('ping').setDescription('يعرض سرعة استجابة البوت'),
   new SlashCommandBuilder().setName('server').setDescription('يعرض معلومات السيرفر'),
   new SlashCommandBuilder().setName('user').setDescription('يعرض معلومات حسابك'),
