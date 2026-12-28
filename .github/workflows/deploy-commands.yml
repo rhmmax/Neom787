@@ -1,0 +1,23 @@
+name: Deploy Discord Commands
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/commands.js'
+      - 'src/deploy-commands.js'
+      - 'package.json'
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - run: npm run deploy
+        env:
+          DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
+          CLIENT_ID: ${{ secrets.CLIENT_ID }}
+          GUILD_ID: ${{ secrets.GUILD_ID }}
