@@ -45,8 +45,8 @@ client.on(Events.MessageCreate, async message => {
   previous.mentions = previous.mentions.filter(x => now - x.time < 10000);
 
   const text = message.content || '';
-  const fingerprint = text.trim().toLowerCase().replace(/\\s+/g, ' ').slice(0, 500);
-  const urlMatches = text.match(/https?:\\/\\/\\S+|www\\.\\S+/gi) || [];
+  const fingerprint = text.trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 500);
+  const urlMatches = text.match(/https?:\/\/\S+|www\.\S+/gi) || [];
   const mentionCount = message.mentions.users.size + message.mentions.roles.size + (message.mentions.everyone ? 5 : 0);
 
   previous.times.push(now);
