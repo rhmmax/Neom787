@@ -14,7 +14,7 @@ const commands = [
     .addRoleOption(o => o.setName('support_role').setDescription('رتبة فريق الدعم'))
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
   new SlashCommandBuilder().setName('help').setDescription('يعرض قائمة أوامر البوت'),
-  new SlashCommandBuilder().setName('protection').setDescription('التحكم بنظام الحماية من السبام')
+  new SlashCommandBuilder().setName('protection').setDescription('التحكم بنظام حماية السيرفر')
     .addStringOption(o => o.setName('action').setDescription('الإجراء').setRequired(true)
       .addChoices(
         { name: 'تشغيل الحماية', value: 'enable' },
