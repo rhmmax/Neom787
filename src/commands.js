@@ -1,6 +1,14 @@
 const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
 
 const commands = [
+  new SlashCommandBuilder().setName('role-add').setDescription('إضافة رتبة لعضو')
+    .addUserOption(o => o.setName('member').setDescription('العضو').setRequired(true))
+    .addRoleOption(o => o.setName('role').setDescription('الرتبة').setRequired(true))
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles),
+  new SlashCommandBuilder().setName('role-remove').setDescription('إزالة رتبة من عضو')
+    .addUserOption(o => o.setName('member').setDescription('العضو').setRequired(true))
+    .addRoleOption(o => o.setName('role').setDescription('الرتبة').setRequired(true))
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles),
   new SlashCommandBuilder().setName('ticket-setup').setDescription('إنشاء لوحة نظام التذاكر')
     .addChannelOption(o => o.setName('category').setDescription('تصنيف قنوات التذاكر').addChannelTypes(4))
     .addRoleOption(o => o.setName('support_role').setDescription('رتبة فريق الدعم'))
