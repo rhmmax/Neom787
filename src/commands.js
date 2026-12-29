@@ -13,6 +13,9 @@ const commands = [
     .addChannelOption(o => o.setName('category').setDescription('تصنيف قنوات التذاكر').addChannelTypes(4))
     .addRoleOption(o => o.setName('support_role').setDescription('رتبة فريق الدعم'))
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+  new SlashCommandBuilder().setName('voice-setup').setDescription('إعداد نظام الرومات الصوتية المؤقتة')
+    .addChannelOption(o => o.setName('category').setDescription('تصنيف الرومات الصوتية والتحكم').addChannelTypes(4))
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
   new SlashCommandBuilder().setName('help').setDescription('يعرض قائمة أوامر البوت'),
   new SlashCommandBuilder().setName('protection').setDescription('التحكم بنظام حماية السيرفر')
     .addStringOption(o => o.setName('action').setDescription('الإجراء').setRequired(true)
