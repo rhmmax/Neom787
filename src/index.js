@@ -366,8 +366,12 @@ client.on(Events.InteractionCreate, async interaction => {
             AttachFiles: false
           }).catch(() => null);
         }
-        await interaction.channel.setName(`closed-${interaction.channel.name}`.slice(0, 100)).catch(() => null);
-        await interaction.reply({ content: '🔒 تم إغلاق التذكرة. يمكن للإدارة مراجعتها.' });
+        await interaction.reply({ content: '🔒 تم إغلاق التذكرة، وسيتم حذفها خلال 5 ثوانٍ.' });
+        setTimeout(async () => {
+          await interaction.channel.delete('NEXORA ticket closed').catch(error => {
+            console.error('Ticket deletion failed:', error);
+          });
+        }, 5000);
         return;
       }
     } catch (error) {
