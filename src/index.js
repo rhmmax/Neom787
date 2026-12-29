@@ -207,7 +207,7 @@ async function createTemporaryVoiceRoom(member) {
     parent: setup.categoryId || null,
     topic: `nexora-voice-control:${room.id}:${member.id}`,
     permissionOverwrites: [
-      { id: member.guild.id, deny: [PermissionFlagsBits.ViewChannel] },
+      { id: member.guild.id, allow: [PermissionFlagsBits.ViewChannel], deny: [PermissionFlagsBits.SendMessages] },
       { id: member.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] },
       { id: client.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.ManageChannels] }
     ],
