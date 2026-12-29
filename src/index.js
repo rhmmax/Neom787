@@ -185,7 +185,7 @@ client.on(Events.InteractionCreate, async interaction => {
     }
 
     if (commandName === 'help') {
-      return interaction.reply({ content: '**أوامر Neom787**\\n`/ping` — سرعة الاستجابة\\n`/server` — معلومات السيرفر\\n`/user` — معلومات حسابك\\n`/say` — إرسال رسالة\\n`/clear` — حذف رسائل\\n`/kick` — طرد عضو\\n`/ban` — حظر عضو\n`/ticket-setup` — إعداد التذاكر\n`/role-add` — إضافة رتبة\n`/role-remove` — إزالة رتبة', ephemeral: true });
+      return interaction.reply({ content: '**أوامر Neom787**\\n`/ping` — سرعة الاستجابة\\n`/server` — معلومات السيرفر\\n`/user` — معلومات حسابك\\n`/say` — إرسال رسالة\\n`/clear` — حذف رسائل\\n`/kick` — طرد عضو\\n`/ban` — حظر عضو\n`/ticket-setup` — إعداد التذاكر\n`/role-add` — إضافة رتبة\n`/role-remove` — إزالة رتبة\\n`/timeout` — إسكات عضو مؤقتًا\\n`/untimeout` — فك الإسكات', ephemeral: true });
     }
 
     if (commandName === 'ping') {
@@ -231,6 +231,35 @@ client.on(Events.InteractionCreate, async interaction => {
       await interaction.deferReply({ ephemeral: true });
       const deleted = await interaction.channel.bulkDelete(amount, true);
       return interaction.editReply(`تم حذف ${deleted.size} رسالة. الرسائل الأقدم من 14 يومًا لا تُحذف بهذا الأمر.`);
+    }
+
+    if (commandName === 'timeout' || commandName === 'untimeout') {
+      const targetUser = interaction.options.getUser('member', true);
+      const reason = interaction.options.getString('reason') || (commandName === 'timeout' ? 'لم يُذكر سبب' : 'تم فك العقوبة');
+      const target = await interaction.guild.members.fetch(targetUser.id);
+      const botMember = await interaction.guild.members.fetchMe();
+
+      if (!botMember.permissions.has(PermissionFlagsBits.ModerateMembers)) {
+        return interaction.reply({ content: 'البوت يحتاج صلاحية Moderate Members (Timeout Members).', ephemeral: true });
+      }
+      if (!target.moderatable) {
+        return interaction.reply({ content: 'لا أستطيع تنفيذ الإجراء على هذا العضو. تأكد أن رتبة البوت أعلى من رتبته وأنه ليس مالك السيرفر.', ephemeral: true });
+      }
+      if (target.id === interaction.user.id) {
+        return interaction.reply({ content: 'لا يمكنك تطبيق العقوبة على نفسك.', ephemeral: true });
+      }
+
+      if (commandName === 'timeout') {
+        const minutes = interaction.options.getInteger('minutes', true);
+        await target.timeout(minutes * 60 * 1000, reason);
+        return interaction.reply({ content: `🔇 تم إسكات **${target.user.tag}** لمدة **${minutes} دقيقة**. السبب: ${reason}` });
+      }
+
+      if (!target.isCommunicationDisabled()) {
+        return interaction.reply({ content: 'هذا العضو ليس عليه تايم حاليًا.', ephemeral: true });
+      }
+      await target.timeout(null, reason);
+      return interaction.reply({ content: `🔊 تم فك التايم عن **${target.user.tag}**.` });
     }
 
     if (commandName === 'kick' || commandName === 'ban') {
