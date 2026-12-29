@@ -171,7 +171,8 @@ client.on(Events.InteractionCreate, async interaction => {
           target.roles.highest.position >= botMember.roles.highest.position) {
         return interaction.reply({ content: 'رتبة العضو أعلى من رتبة البوت أو مساوية لها.', ephemeral: true });
       }
-      if (interaction.member.roles.highest.position <= role.position) {
+      const actor = await interaction.guild.members.fetch(interaction.user.id);
+      if (actor.id !== interaction.guild.ownerId && actor.roles.highest.position <= role.position) {
         return interaction.reply({ content: 'لا يمكنك إدارة رتبة مساوية لرتبتك أو أعلى منها.', ephemeral: true });
       }
 
