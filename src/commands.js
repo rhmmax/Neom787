@@ -1,6 +1,8 @@
 const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
 
 const commands = [
+  new SlashCommandBuilder().setName('setup').setDescription('إنشاء قنوات مناسبة لنوعية السيرفر')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
   new SlashCommandBuilder().setName('role-add').setDescription('إضافة رتبة لعضو')
     .addUserOption(o => o.setName('member').setDescription('العضو').setRequired(true))
     .addRoleOption(o => o.setName('role').setDescription('الرتبة').setRequired(true))
