@@ -11,7 +11,7 @@ if (!process.env.DISCORD_TOKEN) {
 }
 
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildModeration]
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildModeration, GatewayIntentBits.MessageContent]
 });
 
 
@@ -31,25 +31,70 @@ function writeProtectionSettings(settings) {
 client.on(Events.MessageCreate, async message => {
   if (!message.guild || message.author.bot || !message.member) return;
   if (message.member.permissions.has(PermissionFlagsBits.ManageMessages)) return;
+
   const settings = readProtectionSettings();
   if (settings[message.guild.id]?.enabled === false) return;
 
   const now = Date.now();
   const key = `${message.guild.id}:${message.author.id}`;
-  const recent = (spamWindows.get(key) || []).filter(timestamp => now - timestamp < 5000);
-  recent.push(now);
-  spamWindows.set(key, recent);
+  const previous = spamWindows.get(key) || { times: [], fingerprints: [], links: [], mentions: [] };
 
-  if (recent.length >= 5) {
+  previous.times = previous.times.filter(t => now - t < 7000);
+  previous.fingerprints = previous.fingerprints.filter(x => now - x.time < 15000);
+  previous.links = previous.links.filter(x => now - x.time < 30000);
+  previous.mentions = previous.mentions.filter(x => now - x.time < 10000);
+
+  const text = message.content || '';
+  const fingerprint = text.trim().toLowerCase().replace(/\\s+/g, ' ').slice(0, 500);
+  const urlMatches = text.match(/https?:\\/\\/\\S+|www\\.\\S+/gi) || [];
+  const mentionCount = message.mentions.users.size + message.mentions.roles.size + (message.mentions.everyone ? 5 : 0);
+
+  previous.times.push(now);
+  if (fingerprint.length > 0) previous.fingerprints.push({ value: fingerprint, time: now });
+  for (const url of urlMatches) previous.links.push({ value: url.toLowerCase(), time: now });
+  if (mentionCount > 0) previous.mentions.push({ count: mentionCount, time: now });
+
+  const duplicateCount = fingerprint
+    ? previous.fingerprints.filter(x => x.value === fingerprint).length
+    : 0;
+  const repeatedLinkCount = urlMatches.length
+    ? previous.links.filter(x => urlMatches.some(url => url.toLowerCase() === x.value)).length
+    : 0;
+  const totalMentions = previous.mentions.reduce((sum, item) => sum + item.count, 0);
+
+  let reason = null;
+  if (previous.times.length >= 6) reason = 'إرسال رسائل كثيرة خلال فترة قصيرة';
+  else if (duplicateCount >= 3) reason = 'تكرار الرسالة نفسها';
+  else if (totalMentions >= 8 || message.mentions.everyone) reason = 'الإفراط في المنشنات';
+  else if (repeatedLinkCount >= 4) reason = 'تكرار إرسال الروابط';
+
+  spamWindows.set(key, previous);
+  if (!reason || !message.member.moderatable || message.member.isCommunicationDisabled()) return;
+
+  try {
+    const strikes = (settings[message.guild.id]?.strikes || {});
+    const current = strikes[message.author.id] || { count: 0, lastAt: 0 };
+    const strikeCount = now - current.lastAt > 24 * 60 * 60 * 1000 ? 1 : current.count + 1;
+    const durations = [60 * 1000, 5 * 60 * 1000, 15 * 60 * 1000];
+    const duration = durations[Math.min(strikeCount - 1, durations.length - 1)];
+
+    if (message.deletable) await message.delete().catch(() => null);
+    await message.member.timeout(duration, `NEXORA Anti-Spam: ${reason}`);
+
+    settings[message.guild.id] = settings[message.guild.id] || {};
+    settings[message.guild.id].strikes = settings[message.guild.id].strikes || {};
+    settings[message.guild.id].strikes[message.author.id] = { count: strikeCount, lastAt: now };
+    writeProtectionSettings(settings);
+
+    const durationLabel = strikeCount === 1 ? 'دقيقة' : strikeCount === 2 ? '5 دقائق' : '15 دقيقة';
+    await message.channel.send({
+      content: `🔇 <@${message.author.id}> تم تطبيق تايم لمدة **${durationLabel}** بسبب: **${reason}**. المخالفة رقم **${strikeCount}**.`,
+      allowedMentions: { users: [message.author.id] }
+    }).catch(() => null);
+  } catch (error) {
+    console.error('Anti-spam action failed:', error);
+  } finally {
     spamWindows.delete(key);
-    if (message.member.moderatable && !message.member.isCommunicationDisabled()) {
-      try {
-        await message.member.timeout(60 * 1000, 'NEXORA Anti-Spam: 5 messages within 5 seconds');
-        await message.channel.send({ content: `🔇 تم تطبيق تايم تلقائي لمدة دقيقة على <@${message.author.id}> بسبب التكرار.`, allowedMentions: { users: [message.author.id] } });
-      } catch (error) {
-        console.error('Anti-spam action failed:', error);
-      }
-    }
   }
 });
 
