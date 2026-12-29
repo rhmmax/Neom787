@@ -265,7 +265,7 @@ client.on(Events.InteractionCreate, async interaction => {
       const settings = readProtectionSettings();
       const enabled = settings[interaction.guild.id]?.enabled !== false;
       if (action === 'status') {
-        return interaction.reply({ content: `🛡️ نظام Anti-Spam: **${enabled ? 'مُفعّل' : 'مُعطّل'}**\\nالحد: 5 رسائل خلال 5 ثوانٍ، والعقوبة تايم دقيقة.`, ephemeral: true });
+        return interaction.reply({ content: `🛡️ نظام حماية NEXORA: **${enabled ? 'مُفعّل' : 'مُعطّل'}**\\n• Anti-Spam: 5 رسائل خلال 5 ثوانٍ = تايم دقيقة.\\n• Anti-Raid: تنبيه عند 8 انضمامات خلال 10 ثوانٍ.\\n• Anti-Nuke: رصد 3 إجراءات إدارية خطرة خلال 10 ثوانٍ = تايم 10 دقائق.`, ephemeral: true });
       }
       settings[interaction.guild.id] = { enabled: action === 'enable' };
       writeProtectionSettings(settings);
