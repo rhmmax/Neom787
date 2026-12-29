@@ -14,6 +14,14 @@ const commands = [
     .addRoleOption(o => o.setName('support_role').setDescription('رتبة فريق الدعم'))
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
   new SlashCommandBuilder().setName('help').setDescription('يعرض قائمة أوامر البوت'),
+  new SlashCommandBuilder().setName('protection').setDescription('التحكم بنظام الحماية من السبام')
+    .addStringOption(o => o.setName('action').setDescription('الإجراء').setRequired(true)
+      .addChoices(
+        { name: 'تشغيل الحماية', value: 'enable' },
+        { name: 'إيقاف الحماية', value: 'disable' },
+        { name: 'حالة الحماية', value: 'status' }
+      ))
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
   new SlashCommandBuilder().setName('ping').setDescription('يعرض سرعة استجابة البوت'),
   new SlashCommandBuilder().setName('server').setDescription('يعرض معلومات السيرفر'),
   new SlashCommandBuilder().setName('user').setDescription('يعرض معلومات حسابك'),
