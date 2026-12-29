@@ -16,6 +16,32 @@ client.once(Events.ClientReady, readyClient => {
   readyClient.user.setActivity('Neom787 | /help');
 });
 
+
+client.on(Events.GuildMemberAdd, async member => {
+  if (member.guild.id !== '1492065493668855820') return;
+
+  try {
+    const channel = await member.guild.channels.fetch('1492077835148460103');
+    if (!channel || !channel.isTextBased()) {
+      console.error('Welcome channel is missing or is not a text channel.');
+      return;
+    }
+
+    const embed = new EmbedBuilder()
+      .setColor(0x5865F2)
+      .setTitle('ياهلا ومرحبا بك! 🎉')
+      .setDescription(`نورت السيرفر يا ${member} 💙\nنتمنى لك وقتًا ممتعًا معنا!`)
+      .setThumbnail(member.user.displayAvatarURL({ size: 256 }))
+      .addFields({ name: 'أنت العضو رقم', value: `#${member.guild.memberCount}`, inline: true })
+      .setFooter({ text: 'NEXORA • Welcome' })
+      .setTimestamp();
+
+    await channel.send({ embeds: [embed] });
+  } catch (error) {
+    console.error('Welcome message failed:', error);
+  }
+});
+
 client.on(Events.InteractionCreate, async interaction => {
   if (!interaction.isChatInputCommand()) return;
 
