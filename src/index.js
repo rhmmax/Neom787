@@ -1,6 +1,7 @@
 require('dotenv').config();
 const {
-  Client, GatewayIntentBits, Events, EmbedBuilder, PermissionFlagsBits
+  Client, GatewayIntentBits, Events, EmbedBuilder, PermissionFlagsBits,
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType
 } = require('discord.js');
 
 if (!process.env.DISCORD_TOKEN) {
@@ -41,6 +42,108 @@ client.on(Events.GuildMemberAdd, async member => {
     console.error('Welcome message failed:', error);
   }
 });
+
+
+client.on(Events.InteractionCreate, async interaction => {
+  if (interaction.isButton()) {
+    try {
+      if (interaction.customId.startsWith('nexora_ticket_create:')) {
+        const [, categoryId, roleId] = interaction.customId.split(':');
+        const existing = interaction.guild.channels.cache.find(
+          c => c.type === ChannelType.GuildText && c.topic === `nexora-ticket-owner:${interaction.user.id}`
+        );
+        if (existing) {
+          return interaction.reply({ content: `عندك تذكرة مفتوحة بالفعل: ${existing}`, ephemeral: true });
+        }
+
+        const overwrites = [
+          { id: interaction.guild.id, deny: [PermissionFlagsBits.ViewChannel] },
+          { id: interaction.user.id, allow: [
+            PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages,
+            PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AttachFiles,
+            PermissionFlagsBits.EmbedLinks
+          ] },
+          { id: client.user.id, allow: [
+            PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages,
+            PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.ManageChannels
+          ] }
+        ];
+        if (roleId !== 'none') {
+          overwrites.push({ id: roleId, allow: [
+            PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages,
+            PermissionFlagsBits.ReadMessageHistory
+          ] });
+        }
+
+        const ticket = await interaction.guild.channels.create({
+          name: `ticket-${interaction.user.username}`.toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 90),
+          type: ChannelType.GuildText,
+          parent: categoryId === 'none' ? null : categoryId,
+          topic: `nexora-ticket-owner:${interaction.user.id}`,
+          permissionOverwrites: overwrites,
+          reason: `Ticket opened by ${interaction.user.tag}`
+        });
+
+        const closeRow = new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId('nexora_ticket_close')
+            .setLabel('إغلاق التذكرة')
+            .setStyle(ButtonStyle.Danger)
+        );
+        const welcome = new EmbedBuilder()
+          .setColor(0x5865F2)
+          .setTitle('🎫 تذكرتك جاهزة')
+          .setDescription(`أهلًا ${interaction.user}، اشرح لنا طلبك وسيقوم فريق الإدارة بمساعدتك.`)
+          .setFooter({ text: 'NEXORA • Support' })
+          .setTimestamp();
+        await ticket.send({ content: roleId === 'none' ? `${interaction.user}` : `${interaction.user} <@&${roleId}>`, embeds: [welcome], components: [closeRow] });
+        return interaction.reply({ content: `تم فتح تذكرتك: ${ticket}`, ephemeral: true });
+      }
+
+      if (interaction.customId === 'nexora_ticket_close') {
+        const ownerId = interaction.channel.topic?.replace('nexora-ticket-owner:', '');
+        const isOwner = ownerId === interaction.user.id;
+        const canManage = interaction.memberPermissions?.has(PermissionFlagsBits.ManageChannels);
+        if (!isOwner && !canManage) {
+          return interaction.reply({ content: 'ما عندك صلاحية إغلاق هذه التذكرة.', ephemeral: true });
+        }
+        if (ownerId) {
+          await interaction.channel.permissionOverwrites.edit(ownerId, {
+            SendMessages: false,
+            AttachFiles: false
+          }).catch(() => null);
+        }
+        await interaction.channel.setName(`closed-${interaction.channel.name}`.slice(0, 100)).catch(() => null);
+        await interaction.reply({ content: '🔒 تم إغلاق التذكرة. يمكن للإدارة مراجعتها.' });
+        return;
+      }
+    } catch (error) {
+      console.error('Ticket system error:', error);
+      const msg = { content: 'تعذر تنفيذ طلب التذكرة. تحقق من صلاحيات البوت.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(msg).catch(() => null);
+      else await interaction.reply(msg).catch(() => null);
+    }
+    return;
+  }
+
+  if (!interaction.isChatInputCommand()) return;
+  if (interaction.commandName === 'ticket-setup') {
+    const category = interaction.options.getChannel('category');
+    const supportRole = interaction.options.getRole('support_role');
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`nexora_ticket_create:${category?.id || 'none'}:${supportRole?.id || 'none'}`)
+        .setLabel('فتح تذكرة')
+        .setEmoji('🎫')
+        .setStyle(ButtonStyle.Primary)
+    );
+    const panel = new EmbedBuilder()
+      .setColor(0x5865F2)
+      .setTitle('🎫 الدعم الفني')
+      .setDescription('تحتاج مساعدة؟ اضغط الزر بالأسفل لفتح تذكرة خاصة والتواصل مع فريق الإدارة.')
+      .setFooter({ text: 'NEXORA • Support Center' });
+    return interaction.reply({ embeds: [panel], components: [row] });
+  }
 
 client.on(Events.InteractionCreate, async interaction => {
   if (!interaction.isChatInputCommand()) return;
