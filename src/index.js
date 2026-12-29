@@ -6,6 +6,7 @@ const {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType
 } = require('discord.js');
 const { joinVoiceChannel, getVoiceConnection, entersState, VoiceConnectionStatus } = require('@discordjs/voice');
+const stats = require('./stats');
 
 if (!process.env.DISCORD_TOKEN) {
   throw new Error('Missing DISCORD_TOKEN environment variable.');
@@ -31,6 +32,7 @@ function writeProtectionSettings(settings) {
 
 client.on(Events.MessageCreate, async message => {
   if (!message.guild || message.author.bot || !message.member) return;
+  stats.record(message.guild.id, 'message', message.author.id);
   if (message.member.permissions.has(PermissionFlagsBits.ManageMessages)) return;
 
   const settings = readProtectionSettings();
@@ -112,6 +114,7 @@ async function securityNotice(guild, content) {
 }
 
 client.on(Events.GuildMemberAdd, async member => {
+  stats.record(member.guild.id, 'join', member.id);
   const settings = readProtectionSettings();
   if (settings[member.guild.id]?.enabled === false) return;
 
@@ -253,6 +256,8 @@ client.once(Events.ClientReady, readyClient => {
 });
 
 
+client.on(Events.GuildMemberRemove, member => stats.record(member.guild.id, 'leave', member.id));
+
 client.on(Events.GuildMemberAdd, async member => {
   if (member.guild.id !== '1492065493668855820') return;
 
@@ -350,6 +355,7 @@ client.on(Events.InteractionCreate, async interaction => {
           .setFooter({ text: 'NEXORA • Support' })
           .setTimestamp();
         await ticket.send({ content: roleId === 'none' ? `${interaction.user}` : `${interaction.user} <@&${roleId}>`, embeds: [welcome], components: [closeRow] });
+        stats.record(interaction.guild.id, 'ticket_open', interaction.user.id);
         return interaction.reply({ content: `تم فتح تذكرتك: ${ticket}`, ephemeral: true });
       }
 
@@ -366,6 +372,7 @@ client.on(Events.InteractionCreate, async interaction => {
             AttachFiles: false
           }).catch(() => null);
         }
+        stats.record(interaction.guild.id, 'ticket_close', interaction.user.id);
         await interaction.reply({ content: '🔒 تم إغلاق التذكرة، وسيتم حذفها خلال 5 ثوانٍ.' });
         setTimeout(async () => {
           await interaction.channel.delete('NEXORA ticket closed').catch(error => {
@@ -521,6 +528,11 @@ client.on(Events.InteractionCreate, async interaction => {
       return interaction.reply({ content: '**أوامر Neom787**\\n`/ping` — سرعة الاستجابة\\n`/server` — معلومات السيرفر\\n`/user` — معلومات حسابك\\n`/say` — إرسال رسالة\\n`/clear` — حذف رسائل\\n`/kick` — طرد عضو\\n`/ban` — حظر عضو\n`/ticket-setup` — إعداد التذاكر\n`/role-add` — إضافة رتبة\n`/role-remove` — إزالة رتبة\\n`/timeout` — إسكات عضو مؤقتًا\\n`/untimeout` — فك الإسكات\\n`/join` — دخول البوت إلى رومك الصوتي\\n`/leave` — خروج البوت من الروم الصوتي\\n`/protection` — إعدادات الحماية', ephemeral: true });
     }
 
+    if (commandName === 'stats') {
+      const period = interaction.options.getString('period') || 'month';
+      return interaction.reply({ embeds: [stats.build(interaction.guild, period)], ephemeral: true });
+    }
+
     if (commandName === 'ping') {
       return interaction.reply(`🏓 Pong! ${client.ws.ping}ms`);
     }
@@ -585,6 +597,7 @@ client.on(Events.InteractionCreate, async interaction => {
       if (commandName === 'timeout') {
         const minutes = interaction.options.getInteger('minutes', true);
         await target.timeout(minutes * 60 * 1000, reason);
+        stats.record(interaction.guild.id, 'timeout', target.id);
         return interaction.reply({ content: `🔇 تم إسكات **${target.user.tag}** لمدة **${minutes} دقيقة**. السبب: ${reason}` });
       }
 
@@ -602,8 +615,8 @@ client.on(Events.InteractionCreate, async interaction => {
       if (!member.moderatable) {
         return interaction.reply({ content: 'لا أستطيع تنفيذ الإجراء على هذا العضو. تحقق من صلاحياتي وترتيب الرتب.', ephemeral: true });
       }
-      if (commandName === 'kick') await member.kick(reason);
-      else await member.ban({ reason });
+      if (commandName === 'kick') { await member.kick(reason); stats.record(interaction.guild.id, 'kick', target.id); }
+      else { await member.ban({ reason }); stats.record(interaction.guild.id, 'ban', target.id); }
       return interaction.reply(`تم ${commandName === 'kick' ? 'طرد' : 'حظر'} **${target.tag}**. السبب: ${reason}`);
     }
   } catch (error) {
