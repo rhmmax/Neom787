@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   Client, GatewayIntentBits, Events, EmbedBuilder, PermissionFlagsBits, AuditLogEvent,
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, ChannelType
 } = require('discord.js');
 const { joinVoiceChannel, getVoiceConnection, entersState, VoiceConnectionStatus } = require('@discordjs/voice');
 const stats = require('./stats');
@@ -286,9 +286,53 @@ client.on(Events.GuildMemberAdd, async member => {
 });
 
 
+// NEXORA Smart Setup templates. Existing channels are never deleted.
+const setupTemplates = {
+  community: { label: 'مجتمع عام', category: 'NEXORA・المجتمع', channels: ['👋・الترحيب', '📜・القوانين', '💬・الدردشة-العامة', '💡・الاقتراحات', '📢・الإعلانات', '🎉・الفعاليات', '🔊・عام'] },
+  gaming: { label: 'ألعاب', category: 'NEXORA・الألعاب', channels: ['👋・الترحيب', '📜・القوانين', '💬・دردشة-الألعاب', '🎮・البحث-عن-لاعبين', '📸・اللقطات', '📰・أخبار-الألعاب', '🔊・اللعب-معًا'] },
+  education: { label: 'تعليمي', category: 'NEXORA・التعليم', channels: ['👋・الترحيب', '📜・القوانين', '📢・الإعلانات', '📚・المواد-الدراسية', '❓・الأسئلة', '📝・الواجبات', '💬・النقاش'] },
+  support: { label: 'دعم فني', category: 'NEXORA・الدعم', channels: ['👋・الترحيب', '📜・القوانين', '📢・الإعلانات', '🆘・طلب-مساعدة', '❓・الأسئلة-الشائعة', '💬・الدردشة'] }
+};
+
 client.on(Events.InteractionCreate, async interaction => {
+  if (interaction.isStringSelectMenu() && interaction.customId === 'nexora_setup_type') {
+    const template = setupTemplates[interaction.values[0]];
+    if (!template || !interaction.guild) return interaction.reply({ content: 'نوع السيرفر غير صالح.', ephemeral: true });
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) return interaction.reply({ content: 'هذا الإعداد متاح لإدارة السيرفر فقط.', ephemeral: true });
+    const preview = new EmbedBuilder().setColor(0x5865F2).setTitle('معاينة إعداد NEXORA')
+      .setDescription(`النوع: **${template.label}**\nالتصنيف: **${template.category}**\n\n${template.channels.map(n => '• ' + n).join('\n')}\n\nلن يتم حذف أي قناة موجودة.`);
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(`nexora_setup_confirm:${interaction.values[0]}`).setLabel('تأكيد الإنشاء').setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId('nexora_setup_cancel').setLabel('إلغاء').setStyle(ButtonStyle.Secondary)
+    );
+    return interaction.update({ content: '', embeds: [preview], components: [row] });
+  }
+
   if (interaction.isButton()) {
     try {
+      if (interaction.customId === 'nexora_setup_cancel') {
+        return interaction.update({ content: 'تم إلغاء إعداد السيرفر.', embeds: [], components: [] });
+      }
+      if (interaction.customId.startsWith('nexora_setup_confirm:')) {
+        if (!interaction.guild || !interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) return interaction.reply({ content: 'هذا الإعداد متاح لإدارة السيرفر فقط.', ephemeral: true });
+        await interaction.deferUpdate();
+        const type = interaction.customId.split(':')[1];
+        const template = setupTemplates[type];
+        if (!template) return interaction.editReply({ content: 'نوع السيرفر غير صالح.', embeds: [], components: [] });
+        const botMember = await interaction.guild.members.fetchMe();
+        if (!botMember.permissions.has(PermissionFlagsBits.ManageChannels)) return interaction.editReply({ content: 'يحتاج NEXORA إلى صلاحية Manage Channels لإنشاء القنوات.', embeds: [], components: [] });
+        let category = interaction.guild.channels.cache.find(c => c.type === ChannelType.GuildCategory && c.name === template.category);
+        if (!category) category = await interaction.guild.channels.create({ name: template.category, type: ChannelType.GuildCategory, reason: `NEXORA Smart Setup: ${template.label}` });
+        let created = 0, skipped = 0;
+        for (const name of template.channels) {
+          const exists = interaction.guild.channels.cache.find(c => c.parentId === category.id && c.name === name);
+          if (exists) { skipped++; continue; }
+          const isVoice = name === '🔊・عام' || name === '🔊・اللعب-معًا';
+          await interaction.guild.channels.create({ name, type: isVoice ? ChannelType.GuildVoice : ChannelType.GuildText, parent: category.id, reason: `NEXORA Smart Setup: ${template.label}` });
+          created++;
+        }
+        return interaction.editReply({ content: `✅ اكتمل إعداد **${template.label}**!\n• قنوات أُنشئت: **${created}**\n• قنوات موجودة تم تجاوزها: **${skipped}**\n• لم يتم حذف أي قناة.`, embeds: [], components: [] });
+      }
       if (interaction.customId.startsWith('nexora_voice:')) {
         const [, action, voiceId] = interaction.customId.split(':');
         const data = readVoiceData();
@@ -393,6 +437,16 @@ client.on(Events.InteractionCreate, async interaction => {
   }
 
   if (!interaction.isChatInputCommand()) return;
+  if (interaction.commandName === 'setup') {
+    const menu = new StringSelectMenuBuilder().setCustomId('nexora_setup_type').setPlaceholder('اختر نوع السيرفر')
+      .addOptions(
+        { label: 'مجتمع عام', value: 'community', description: 'دردشة وفعاليات واقتراحات', emoji: '👥' },
+        { label: 'ألعاب', value: 'gaming', description: 'قنوات ألعاب والبحث عن لاعبين', emoji: '🎮' },
+        { label: 'تعليمي', value: 'education', description: 'مواد وأسئلة وواجبات', emoji: '📚' },
+        { label: 'دعم فني', value: 'support', description: 'مساعدة وأسئلة شائعة', emoji: '🛠️' }
+      );
+    return interaction.reply({ content: '🧩 **NEXORA Smart Setup**\nاختر نوع السيرفر لمعاينة القنوات قبل إنشائها. لن يتم حذف أي قناة.', components: [new ActionRowBuilder().addComponents(menu)], ephemeral: true });
+  }
   if (interaction.commandName === 'join') {
     const member = await interaction.guild.members.fetch(interaction.user.id);
     const channel = member.voice.channel;
