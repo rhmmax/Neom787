@@ -164,6 +164,88 @@ client.on(Events.GuildAuditLogEntryCreate, async auditLog => {
   }
 });
 
+// Temporary voice rooms with private owner/admin control panels.
+const voiceDataFile = path.join(__dirname, '..', 'data', 'voice-rooms.json');
+function readVoiceData() {
+  try { return JSON.parse(fs.readFileSync(voiceDataFile, 'utf8')); }
+  catch { return { setups: {}, rooms: {} }; }
+}
+function writeVoiceData(data) {
+  fs.mkdirSync(path.dirname(voiceDataFile), { recursive: true });
+  fs.writeFileSync(voiceDataFile, JSON.stringify(data, null, 2));
+}
+function voicePanel(voiceId) {
+  return [
+    new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(`nexora_voice:lock:${voiceId}`).setLabel('قفل الدخول').setStyle(ButtonStyle.Danger),
+      new ButtonBuilder().setCustomId(`nexora_voice:unlock:${voiceId}`).setLabel('فتح الدخول').setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId(`nexora_voice:hide:${voiceId}`).setLabel('إخفاء الروم').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId(`nexora_voice:show:${voiceId}`).setLabel('إظهار الروم').setStyle(ButtonStyle.Secondary)
+    ),
+    new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(`nexora_voice:limit:${voiceId}`).setLabel('تغيير الحد (5/بدون حد)').setStyle(ButtonStyle.Primary)
+    )
+  ];
+}
+async function createTemporaryVoiceRoom(member) {
+  const data = readVoiceData();
+  const setup = data.setups[member.guild.id];
+  if (!setup) return;
+  const room = await member.guild.channels.create({
+    name: `🔊・${member.user.username}`.slice(0, 100),
+    type: ChannelType.GuildVoice,
+    parent: setup.categoryId || null,
+    permissionOverwrites: [
+      { id: member.guild.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.Connect] },
+      { id: member.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.Connect, PermissionFlagsBits.ManageChannels, PermissionFlagsBits.MoveMembers] }
+    ],
+    reason: 'NEXORA temporary voice room'
+  });
+  const control = await member.guild.channels.create({
+    name: `تحكم-${member.user.username}`.slice(0, 100),
+    type: ChannelType.GuildText,
+    parent: setup.categoryId || null,
+    topic: `nexora-voice-control:${room.id}:${member.id}`,
+    permissionOverwrites: [
+      { id: member.guild.id, deny: [PermissionFlagsBits.ViewChannel] },
+      { id: member.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] },
+      { id: client.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.ManageChannels] }
+    ],
+    reason: 'NEXORA voice room control panel'
+  });
+  data.rooms[room.id] = { guildId: member.guild.id, ownerId: member.id, controlId: control.id };
+  writeVoiceData(data);
+  await control.send({
+    content: `🎛️ **لوحة التحكم بالروم الصوتي**\nصاحب الروم: <@${member.id}>\nالروم: <#${room.id}>\nالأزرار أدناه متاحة لصاحب الروم والإدارة فقط.`,
+    components: voicePanel(room.id)
+  });
+  await member.voice.setChannel(room).catch(() => null);
+}
+
+client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
+  try {
+    const data = readVoiceData();
+    const setup = data.setups[newState.guild.id];
+    if (newState.channelId && setup && newState.channelId === setup.createChannelId && !newState.member.user.bot) {
+      await createTemporaryVoiceRoom(newState.member);
+    }
+    const oldRoomId = oldState.channelId;
+    if (oldRoomId && data.rooms[oldRoomId]) {
+      const oldRoom = oldState.guild.channels.cache.get(oldRoomId);
+      if (oldRoom && oldRoom.members.size === 0) {
+        const info = data.rooms[oldRoomId];
+        delete data.rooms[oldRoomId];
+        writeVoiceData(data);
+        const control = await oldState.guild.channels.fetch(info.controlId).catch(() => null);
+        if (control) await control.delete('NEXORA temporary voice room is empty').catch(() => null);
+        await oldRoom.delete('NEXORA temporary voice room is empty').catch(() => null);
+      }
+    }
+  } catch (error) {
+    console.error('NEXORA voice room handler failed:', error);
+  }
+});
+
 client.once(Events.ClientReady, readyClient => {
   console.log(`Logged in as ${readyClient.user.tag}`);
   readyClient.user.setActivity('Neom787 | /help');
@@ -199,6 +281,24 @@ client.on(Events.GuildMemberAdd, async member => {
 client.on(Events.InteractionCreate, async interaction => {
   if (interaction.isButton()) {
     try {
+      if (interaction.customId.startsWith('nexora_voice:')) {
+        const [, action, voiceId] = interaction.customId.split(':');
+        const data = readVoiceData();
+        const info = data.rooms[voiceId];
+        if (!info || info.guildId !== interaction.guildId) return interaction.reply({ content: 'هذا الروم لم يعد موجودًا.', ephemeral: true });
+        const isOwner = info.ownerId === interaction.user.id;
+        const isAdmin = interaction.memberPermissions?.has(PermissionFlagsBits.ManageChannels);
+        if (!isOwner && !isAdmin) return interaction.reply({ content: 'لوحة التحكم متاحة لصاحب الروم والإدارة فقط.', ephemeral: true });
+        const room = await interaction.guild.channels.fetch(voiceId).catch(() => null);
+        if (!room || room.type !== ChannelType.GuildVoice) return interaction.reply({ content: 'تعذر العثور على الروم الصوتي.', ephemeral: true });
+        if (action === 'lock') await room.permissionOverwrites.edit(interaction.guild.id, { Connect: false });
+        else if (action === 'unlock') await room.permissionOverwrites.edit(interaction.guild.id, { Connect: true });
+        else if (action === 'hide') await room.permissionOverwrites.edit(interaction.guild.id, { ViewChannel: false, Connect: false });
+        else if (action === 'show') await room.permissionOverwrites.edit(interaction.guild.id, { ViewChannel: true, Connect: true });
+        else if (action === 'limit') await room.setUserLimit(room.userLimit === 5 ? 0 : 5);
+        const labels = { lock: 'تم قفل الدخول.', unlock: 'تم فتح الدخول.', hide: 'تم إخفاء الروم.', show: 'تم إظهار الروم.', limit: `تم تحديث الحد إلى ${room.userLimit === 0 ? 'بدون حد' : room.userLimit + ' أعضاء'}.` };
+        return interaction.reply({ content: `✅ ${labels[action] || 'تم تحديث الروم.'}`, ephemeral: true });
+      }
       if (interaction.customId.startsWith('nexora_ticket_create:')) {
         const [, categoryId, roleId] = interaction.customId.split(':');
         const existing = interaction.guild.channels.cache.find(
@@ -279,6 +379,25 @@ client.on(Events.InteractionCreate, async interaction => {
   }
 
   if (!interaction.isChatInputCommand()) return;
+  if (interaction.commandName === 'voice-setup') {
+    const category = interaction.options.getChannel('category');
+    const guild = interaction.guild;
+    const me = await guild.members.fetchMe();
+    if (!me.permissions.has(PermissionFlagsBits.ManageChannels)) return interaction.reply({ content: 'البوت يحتاج صلاحية Manage Channels.', ephemeral: true });
+    const data = readVoiceData();
+    const existingId = data.setups[guild.id]?.createChannelId;
+    if (existingId && guild.channels.cache.has(existingId)) return interaction.reply({ content: `نظام الرومات مفعّل بالفعل: <#${existingId}>.`, ephemeral: true });
+    const createChannel = await guild.channels.create({
+      name: '➕・إنشاء-روم',
+      type: ChannelType.GuildVoice,
+      parent: category?.id || null,
+      reason: 'NEXORA voice room system setup'
+    });
+    data.setups[guild.id] = { createChannelId: createChannel.id, categoryId: category?.id || null };
+    writeVoiceData(data);
+    return interaction.reply({ content: `✅ تم إعداد نظام الرومات الصوتية. ادخل <#${createChannel.id}> لإنشاء رومك المؤقت، وستظهر لك قناة تحكم خاصة.`, ephemeral: true });
+  }
+
   if (interaction.commandName === 'ticket-setup') {
     const category = interaction.options.getChannel('category');
     const supportRole = interaction.options.getRole('support_role');
