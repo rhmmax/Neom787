@@ -5,13 +5,14 @@ const {
   Client, GatewayIntentBits, Events, EmbedBuilder, PermissionFlagsBits, AuditLogEvent,
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType
 } = require('discord.js');
+const { joinVoiceChannel, getVoiceConnection, entersState, VoiceConnectionStatus } = require('@discordjs/voice');
 
 if (!process.env.DISCORD_TOKEN) {
   throw new Error('Missing DISCORD_TOKEN environment variable.');
 }
 
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildModeration, GatewayIntentBits.MessageContent]
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildModeration, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildVoiceStates]
 });
 
 
@@ -379,6 +380,50 @@ client.on(Events.InteractionCreate, async interaction => {
   }
 
   if (!interaction.isChatInputCommand()) return;
+  if (interaction.commandName === 'join') {
+    const member = await interaction.guild.members.fetch(interaction.user.id);
+    const channel = member.voice.channel;
+    if (!channel) {
+      return interaction.reply({ content: 'ادخل رومًا صوتيًا أولاً، ثم استخدم /join.', ephemeral: true });
+    }
+
+    const botMember = await interaction.guild.members.fetchMe();
+    const permissions = channel.permissionsFor(botMember);
+    if (!permissions?.has(PermissionFlagsBits.Connect) || !permissions?.has(PermissionFlagsBits.Speak)) {
+      return interaction.reply({ content: 'أحتاج صلاحيتَي Connect وSpeak في هذا الروم الصوتي.', ephemeral: true });
+    }
+
+    await interaction.deferReply({ ephemeral: true });
+    try {
+      const existing = getVoiceConnection(interaction.guild.id);
+      if (existing) existing.destroy();
+
+      const connection = joinVoiceChannel({
+        channelId: channel.id,
+        guildId: interaction.guild.id,
+        adapterCreator: interaction.guild.voiceAdapterCreator,
+        selfDeaf: false,
+        selfMute: true
+      });
+      await entersState(connection, VoiceConnectionStatus.Ready, 20_000);
+      return interaction.editReply(`🔊 دخلت الروم الصوتي: **${channel.name}**`);
+    } catch (error) {
+      console.error('NEXORA voice join failed:', error);
+      const connection = getVoiceConnection(interaction.guild.id);
+      if (connection) connection.destroy();
+      return interaction.editReply('تعذر دخولي للروم الصوتي. تأكد من صلاحيات Connect وSpeak ثم جرّب مرة أخرى.');
+    }
+  }
+
+  if (interaction.commandName === 'leave') {
+    const connection = getVoiceConnection(interaction.guild.id);
+    if (!connection) {
+      return interaction.reply({ content: 'أنا لست داخل أي روم صوتي في هذا السيرفر.', ephemeral: true });
+    }
+    connection.destroy();
+    return interaction.reply({ content: '👋 خرجت من الروم الصوتي.', ephemeral: true });
+  }
+
   if (interaction.commandName === 'voice-setup') {
     const category = interaction.options.getChannel('category');
     const guild = interaction.guild;
