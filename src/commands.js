@@ -30,7 +30,8 @@ const commands = [
   new SlashCommandBuilder().setName('stats').setDescription('عرض إحصائيات السيرفر')
     .addStringOption(o => o.setName('period').setDescription('الفترة الزمنية').addChoices(
       { name: 'اليوم', value: 'day' }, { name: 'آخر 7 أيام', value: 'week' }, { name: 'آخر 30 يومًا', value: 'month' }
-    )),
+    ))
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
   new SlashCommandBuilder().setName('ping').setDescription('يعرض سرعة استجابة البوت'),
   new SlashCommandBuilder().setName('server').setDescription('يعرض معلومات السيرفر'),
   new SlashCommandBuilder().setName('user').setDescription('يعرض معلومات حسابك'),
