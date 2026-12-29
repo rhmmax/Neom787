@@ -83,6 +83,7 @@ client.on(Events.MessageCreate, async message => {
 
     if (message.deletable) await message.delete().catch(() => null);
     await message.member.timeout(duration, `NEXORA Anti-Spam: ${reason}`);
+    stats.record(message.guild.id, 'timeout', message.author.id);
 
     settings[message.guild.id] = settings[message.guild.id] || {};
     settings[message.guild.id].strikes = settings[message.guild.id].strikes || {};
@@ -154,6 +155,7 @@ client.on(Events.GuildAuditLogEntryCreate, async auditLog => {
 
     if (recent.length < 3) return;
     securityWindows.delete(key);
+    stats.record(guild.id, 'security', executorId);
 
     const executor = await guild.members.fetch(executorId).catch(() => null);
     if (!executor || !executor.moderatable) {
