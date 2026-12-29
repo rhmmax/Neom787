@@ -1,4 +1,6 @@
 require('dotenv').config();
+const fs = require('node:fs');
+const path = require('node:path');
 const {
   Client, GatewayIntentBits, Events, EmbedBuilder, PermissionFlagsBits,
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType
@@ -9,7 +11,46 @@ if (!process.env.DISCORD_TOKEN) {
 }
 
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers]
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages]
+});
+
+
+
+// Anti-spam protection settings are saved between restarts.
+const protectionFile = path.join(__dirname, '..', 'data', 'protection.json');
+const spamWindows = new Map();
+function readProtectionSettings() {
+  try { return JSON.parse(fs.readFileSync(protectionFile, 'utf8')); }
+  catch { return {}; }
+}
+function writeProtectionSettings(settings) {
+  fs.mkdirSync(path.dirname(protectionFile), { recursive: true });
+  fs.writeFileSync(protectionFile, JSON.stringify(settings, null, 2));
+}
+
+client.on(Events.MessageCreate, async message => {
+  if (!message.guild || message.author.bot || !message.member) return;
+  if (message.member.permissions.has(PermissionFlagsBits.ManageMessages)) return;
+  const settings = readProtectionSettings();
+  if (settings[message.guild.id]?.enabled === false) return;
+
+  const now = Date.now();
+  const key = `${message.guild.id}:${message.author.id}`;
+  const recent = (spamWindows.get(key) || []).filter(timestamp => now - timestamp < 5000);
+  recent.push(now);
+  spamWindows.set(key, recent);
+
+  if (recent.length >= 5) {
+    spamWindows.delete(key);
+    if (message.member.moderatable && !message.member.isCommunicationDisabled()) {
+      try {
+        await message.member.timeout(60 * 1000, 'NEXORA Anti-Spam: 5 messages within 5 seconds');
+        await message.channel.send({ content: `🔇 تم تطبيق تايم تلقائي لمدة دقيقة على <@${message.author.id}> بسبب التكرار.`, allowedMentions: { users: [message.author.id] } });
+      } catch (error) {
+        console.error('Anti-spam action failed:', error);
+      }
+    }
+  }
 });
 
 client.once(Events.ClientReady, readyClient => {
@@ -153,6 +194,19 @@ client.on(Events.InteractionCreate, async interaction => {
   try {
     const { commandName } = interaction;
 
+    if (commandName === 'protection') {
+      const action = interaction.options.getString('action', true);
+      const settings = readProtectionSettings();
+      const enabled = settings[interaction.guild.id]?.enabled !== false;
+      if (action === 'status') {
+        return interaction.reply({ content: `🛡️ نظام Anti-Spam: **${enabled ? 'مُفعّل' : 'مُعطّل'}**\\nالحد: 5 رسائل خلال 5 ثوانٍ، والعقوبة تايم دقيقة.`, ephemeral: true });
+      }
+      settings[interaction.guild.id] = { enabled: action === 'enable' };
+      writeProtectionSettings(settings);
+      return interaction.reply({ content: action === 'enable' ? '🛡️ تم تشغيل نظام Anti-Spam.' : 'تم إيقاف نظام Anti-Spam.', ephemeral: true });
+    }
+
+
 
     if (commandName === 'role-add' || commandName === 'role-remove') {
       const targetUser = interaction.options.getUser('member', true);
@@ -185,7 +239,7 @@ client.on(Events.InteractionCreate, async interaction => {
     }
 
     if (commandName === 'help') {
-      return interaction.reply({ content: '**أوامر Neom787**\\n`/ping` — سرعة الاستجابة\\n`/server` — معلومات السيرفر\\n`/user` — معلومات حسابك\\n`/say` — إرسال رسالة\\n`/clear` — حذف رسائل\\n`/kick` — طرد عضو\\n`/ban` — حظر عضو\n`/ticket-setup` — إعداد التذاكر\n`/role-add` — إضافة رتبة\n`/role-remove` — إزالة رتبة\\n`/timeout` — إسكات عضو مؤقتًا\\n`/untimeout` — فك الإسكات', ephemeral: true });
+      return interaction.reply({ content: '**أوامر Neom787**\\n`/ping` — سرعة الاستجابة\\n`/server` — معلومات السيرفر\\n`/user` — معلومات حسابك\\n`/say` — إرسال رسالة\\n`/clear` — حذف رسائل\\n`/kick` — طرد عضو\\n`/ban` — حظر عضو\n`/ticket-setup` — إعداد التذاكر\n`/role-add` — إضافة رتبة\n`/role-remove` — إزالة رتبة\\n`/timeout` — إسكات عضو مؤقتًا\\n`/untimeout` — فك الإسكات\\n`/protection` — إعدادات الحماية', ephemeral: true });
     }
 
     if (commandName === 'ping') {
