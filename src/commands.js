@@ -23,6 +23,15 @@ const commands = [
   new SlashCommandBuilder().setName('clear').setDescription('يحذف عددًا من الرسائل')
     .addIntegerOption(o => o.setName('amount').setDescription('عدد الرسائل من 1 إلى 100').setMinValue(1).setMaxValue(100).setRequired(true))
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages),
+  new SlashCommandBuilder().setName('timeout').setDescription('إسكات عضو مؤقتًا')
+    .addUserOption(o => o.setName('member').setDescription('العضو').setRequired(true))
+    .addIntegerOption(o => o.setName('minutes').setDescription('المدة بالدقائق (1 إلى 40320)').setMinValue(1).setMaxValue(40320).setRequired(true))
+    .addStringOption(o => o.setName('reason').setDescription('سبب العقوبة'))
+    .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers),
+  new SlashCommandBuilder().setName('untimeout').setDescription('فك الإسكات عن عضو')
+    .addUserOption(o => o.setName('member').setDescription('العضو').setRequired(true))
+    .addStringOption(o => o.setName('reason').setDescription('سبب فك العقوبة'))
+    .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers),
   new SlashCommandBuilder().setName('kick').setDescription('طرد عضو')
     .addUserOption(o => o.setName('member').setDescription('العضو').setRequired(true))
     .addStringOption(o => o.setName('reason').setDescription('السبب'))
