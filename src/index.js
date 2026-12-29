@@ -145,14 +145,46 @@ client.on(Events.InteractionCreate, async interaction => {
     return interaction.reply({ embeds: [panel], components: [row] });
   }
 
+});
+
 client.on(Events.InteractionCreate, async interaction => {
   if (!interaction.isChatInputCommand()) return;
 
   try {
     const { commandName } = interaction;
 
+
+    if (commandName === 'role-add' || commandName === 'role-remove') {
+      const targetUser = interaction.options.getUser('member', true);
+      const role = interaction.options.getRole('role', true);
+      const target = await interaction.guild.members.fetch(targetUser.id);
+      const botMember = await interaction.guild.members.fetchMe();
+
+      if (!botMember.permissions.has(PermissionFlagsBits.ManageRoles)) {
+        return interaction.reply({ content: 'البوت يحتاج صلاحية Manage Roles.', ephemeral: true });
+      }
+      if (role.id === interaction.guild.id || role.managed ||
+          role.position >= botMember.roles.highest.position) {
+        return interaction.reply({ content: 'ما أقدر أتعامل مع هذه الرتبة. ارفع رتبة البوت فوقها وتأكد أنها ليست رتبة مُدارة.', ephemeral: true });
+      }
+      if (target.id === interaction.guild.ownerId ||
+          target.roles.highest.position >= botMember.roles.highest.position) {
+        return interaction.reply({ content: 'رتبة العضو أعلى من رتبة البوت أو مساوية لها.', ephemeral: true });
+      }
+      if (interaction.member.roles.highest.position <= role.position) {
+        return interaction.reply({ content: 'لا يمكنك إدارة رتبة مساوية لرتبتك أو أعلى منها.', ephemeral: true });
+      }
+
+      if (commandName === 'role-add') {
+        await target.roles.add(role, `Role added by ${interaction.user.tag}`);
+        return interaction.reply({ content: `✅ تمت إضافة رتبة **${role.name}** إلى ${target}.` });
+      }
+      await target.roles.remove(role, `Role removed by ${interaction.user.tag}`);
+      return interaction.reply({ content: `✅ تمت إزالة رتبة **${role.name}** من ${target}.` });
+    }
+
     if (commandName === 'help') {
-      return interaction.reply({ content: '**أوامر Neom787**\\n`/ping` — سرعة الاستجابة\\n`/server` — معلومات السيرفر\\n`/user` — معلومات حسابك\\n`/say` — إرسال رسالة\\n`/clear` — حذف رسائل\\n`/kick` — طرد عضو\\n`/ban` — حظر عضو', ephemeral: true });
+      return interaction.reply({ content: '**أوامر Neom787**\\n`/ping` — سرعة الاستجابة\\n`/server` — معلومات السيرفر\\n`/user` — معلومات حسابك\\n`/say` — إرسال رسالة\\n`/clear` — حذف رسائل\\n`/kick` — طرد عضو\\n`/ban` — حظر عضو\n`/ticket-setup` — إعداد التذاكر\n`/role-add` — إضافة رتبة\n`/role-remove` — إزالة رتبة', ephemeral: true });
     }
 
     if (commandName === 'ping') {
