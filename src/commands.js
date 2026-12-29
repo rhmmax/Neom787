@@ -1,6 +1,10 @@
 const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
 
 const commands = [
+  new SlashCommandBuilder().setName('ticket-setup').setDescription('إنشاء لوحة نظام التذاكر')
+    .addChannelOption(o => o.setName('category').setDescription('تصنيف قنوات التذاكر').addChannelTypes(4))
+    .addRoleOption(o => o.setName('support_role').setDescription('رتبة فريق الدعم'))
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
   new SlashCommandBuilder().setName('help').setDescription('يعرض قائمة أوامر البوت'),
   new SlashCommandBuilder().setName('ping').setDescription('يعرض سرعة استجابة البوت'),
   new SlashCommandBuilder().setName('server').setDescription('يعرض معلومات السيرفر'),
