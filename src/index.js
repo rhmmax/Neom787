@@ -2,7 +2,7 @@ require('dotenv').config();
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  Client, GatewayIntentBits, Events, EmbedBuilder, PermissionFlagsBits,
+  Client, GatewayIntentBits, Events, EmbedBuilder, PermissionFlagsBits, AuditLogEvent,
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType
 } = require('discord.js');
 
@@ -11,7 +11,7 @@ if (!process.env.DISCORD_TOKEN) {
 }
 
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages]
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildModeration]
 });
 
 
@@ -50,6 +50,72 @@ client.on(Events.MessageCreate, async message => {
         console.error('Anti-spam action failed:', error);
       }
     }
+  }
+});
+
+
+// NEXORA Security: anti-raid alerts and anti-nuke response.
+// Requires View Audit Log + Moderate Members bot permissions.
+const securityWindows = new Map();
+const raidJoins = new Map();
+
+async function securityNotice(guild, content) {
+  const channel = guild.systemChannel;
+  if (!channel || !channel.isTextBased()) return;
+  await channel.send({ content, allowedMentions: { parse: [] } }).catch(() => null);
+}
+
+client.on(Events.GuildMemberAdd, async member => {
+  const settings = readProtectionSettings();
+  if (settings[member.guild.id]?.enabled === false) return;
+
+  const now = Date.now();
+  const joins = (raidJoins.get(member.guild.id) || []).filter(t => now - t < 10000);
+  joins.push(now);
+  raidJoins.set(member.guild.id, joins);
+
+  if (joins.length === 8) {
+    await securityNotice(member.guild, '🚨 **NEXORA Security:** رصدنا دخول 8 أعضاء خلال 10 ثوانٍ. يرجى مراجعة قائمة الأعضاء وسجل التدقيق.');
+  }
+});
+
+client.on(Events.GuildAuditLogEntryCreate, async auditLog => {
+  try {
+    const guild = auditLog.guild;
+    if (!guild) return;
+    const settings = readProtectionSettings();
+    if (settings[guild.id]?.enabled === false) return;
+
+    const watchedActions = new Set([
+      AuditLogEvent.ChannelDelete,
+      AuditLogEvent.RoleDelete,
+      AuditLogEvent.WebhookCreate,
+      AuditLogEvent.MemberBanAdd
+    ]);
+    if (!watchedActions.has(auditLog.action)) return;
+
+    const executorId = auditLog.executorId;
+    if (!executorId || executorId === client.user.id || executorId === guild.ownerId) return;
+
+    const now = Date.now();
+    const key = `${guild.id}:${executorId}`;
+    const recent = (securityWindows.get(key) || []).filter(t => now - t < 10000);
+    recent.push(now);
+    securityWindows.set(key, recent);
+
+    if (recent.length < 3) return;
+    securityWindows.delete(key);
+
+    const executor = await guild.members.fetch(executorId).catch(() => null);
+    if (!executor || !executor.moderatable) {
+      await securityNotice(guild, `⚠️ **NEXORA Security:** تم رصد 3 إجراءات إدارية خطرة خلال 10 ثوانٍ بواسطة <@${executorId}>، لكن تعذر تطبيق التايم تلقائيًا. راجع سجل التدقيق فورًا.`);
+      return;
+    }
+
+    await executor.timeout(10 * 60 * 1000, 'NEXORA Anti-Nuke: multiple destructive audit-log actions');
+    await securityNotice(guild, `🛡️ **NEXORA Security:** تم إيقاف <@${executorId}> مؤقتًا لمدة 10 دقائق بعد رصد 3 إجراءات إدارية خطرة خلال 10 ثوانٍ. راجع سجل التدقيق.`);
+  } catch (error) {
+    console.error('NEXORA Security audit handler failed:', error);
   }
 });
 
