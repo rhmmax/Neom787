@@ -1,4 +1,4 @@
-name: NEXORA Code Check
+name: NEXORA Bot
 
 on:
   workflow_dispatch:
@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  run:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -31,3 +31,16 @@ jobs:
           node --check src/commands.js
           node --check src/deploy-commands.js
           node --check src/stats.js
+
+      - name: Register Slash Commands
+        run: node src/deploy-commands.js
+        env:
+          DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
+          CLIENT_ID: ${{ secrets.CLIENT_ID }}
+          GUILD_ID: ${{ secrets.GUILD_ID }}
+
+      - name: Start NEXORA
+        run: node src/index.js
+        env:
+          DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
+          CLIENT_ID: ${{ secrets.CLIENT_ID }}
