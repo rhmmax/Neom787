@@ -411,6 +411,7 @@ client.on(Events.InteractionCreate, async interaction => {
         if (!isOwner && !canManage) {
           return interaction.reply({ content: 'ما عندك صلاحية إغلاق هذه التذكرة.', ephemeral: true });
         }
+        await interaction.deferReply({ ephemeral: true });
         const ticketChannel = interaction.channel;
         const messages = await ticketChannel.messages.fetch({ limit: 100 }).catch(() => null);
         if (messages) {
@@ -434,7 +435,7 @@ client.on(Events.InteractionCreate, async interaction => {
         }
         stats.record(interaction.guild.id, 'ticket_close', interaction.user.id);
         await sendGuildLog(interaction.guild, '🔒 أُغلقت التذكرة ' + ticketChannel.name + ' بواسطة ' + interaction.user.tag + '.');
-        await interaction.reply({ content: '🔒 تم إغلاق التذكرة، وسيتم حذفها خلال 5 ثوانٍ.' });
+        await interaction.editReply({ content: '🔒 تم إغلاق التذكرة، وسيتم حذفها خلال 5 ثوانٍ.' });
         setTimeout(async () => {
           await interaction.channel.delete('NEXORA ticket closed').catch(error => {
             console.error('Ticket deletion failed:', error);
