@@ -617,7 +617,7 @@ client.on(Events.InteractionCreate, async interaction => {
 
     if (commandName === 'help') {
       return interaction.reply({
-        content: '**NEXORA | قائمة الأوامر**\\n🛠️ **ADMIN**\\n/admin role-add — إضافة رتبة\\n/admin role-remove — إزالة رتبة\\n/admin ticket-setup — إعداد التذاكر\\n/admin voice-setup — إعداد الرومات الصوتية\\n/admin timeout و /admin untimeout — إدارة التايم\\n/admin kick و /admin ban — العقوبات\\n/admin clear — حذف الرسائل\\n\\n⚙️ **SERVICES**\\n/services stats — الإحصائيات\\n/services ping — سرعة البوت\\n/services server و /services user — المعلومات\\n/services say — إرسال رسالة\\n/services join و /services leave — الرومات الصوتية\\n\\n🛡️ **SECURITY**\\n/security protection — إعدادات الحماية',
+        content: '**NEXORA | قائمة الأوامر**\\n🛠️ **ADMIN**\\n/admin role-add و /admin role-remove — إدارة الرتب\\n/admin ticket-setup — إعداد التذاكر\\n/admin welcome-setup — إعداد الترحيب\\n/admin log-setup — إعداد سجلات البوت ونسخ التذاكر\\n/admin voice-setup — إعداد الرومات الصوتية\\n/admin timeout و /admin untimeout — إدارة التايم\\n/admin kick و /admin ban — العقوبات\\n/admin clear — حذف الرسائل\\n\\n⚙️ **SERVICES**\\n/services stats — الإحصائيات\\n/services ping — سرعة البوت\\n/services server و /services user — المعلومات\\n/services say — إرسال رسالة\\n/services join و /services leave — الرومات الصوتية\\n\\n🛡️ **SECURITY**\\n/security protection — إعدادات الحماية',
         ephemeral: true
       });
     }
