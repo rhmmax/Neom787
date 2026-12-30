@@ -286,7 +286,7 @@ client.on(Events.GuildMemberAdd, async member => {
 });
 
 
-client.on(Events.InteractionCreate, async interaction => {
+function commandNameOf(interaction) {\n  if (interaction.isChatInputCommand() && ['admin', 'services', 'security'].includes(commandNameOf(interaction))) {\n    return interaction.options.getSubcommand();\n  }\n  return commandNameOf(interaction);\n}\n\nclient.on(Events.InteractionCreate, async interaction => {
   if (interaction.isButton()) {
     try {
       if (interaction.customId.startsWith('nexora_voice:')) {
@@ -393,7 +393,7 @@ client.on(Events.InteractionCreate, async interaction => {
   }
 
   if (!interaction.isChatInputCommand()) return;
-  if (interaction.commandName === 'join') {
+  if (commandNameOf(interaction) === 'join') {
     const member = await interaction.guild.members.fetch(interaction.user.id);
     const channel = member.voice.channel;
     if (!channel) {
@@ -428,7 +428,7 @@ client.on(Events.InteractionCreate, async interaction => {
     }
   }
 
-  if (interaction.commandName === 'leave') {
+  if (commandNameOf(interaction) === 'leave') {
     const connection = getVoiceConnection(interaction.guild.id);
     if (!connection) {
       return interaction.reply({ content: 'أنا لست داخل أي روم صوتي في هذا السيرفر.', ephemeral: true });
@@ -437,7 +437,7 @@ client.on(Events.InteractionCreate, async interaction => {
     return interaction.reply({ content: '👋 خرجت من الروم الصوتي.', ephemeral: true });
   }
 
-  if (interaction.commandName === 'voice-setup') {
+  if (commandNameOf(interaction) === 'voice-setup') {
     const category = interaction.options.getChannel('category');
     const guild = interaction.guild;
     const me = await guild.members.fetchMe();
@@ -456,7 +456,7 @@ client.on(Events.InteractionCreate, async interaction => {
     return interaction.reply({ content: `✅ تم إعداد نظام الرومات الصوتية. ادخل <#${createChannel.id}> لإنشاء رومك المؤقت، وستظهر لك قناة تحكم خاصة.`, ephemeral: true });
   }
 
-  if (interaction.commandName === 'ticket-setup') {
+  if (commandNameOf(interaction) === 'ticket-setup') {
     const category = interaction.options.getChannel('category');
     const supportRole = interaction.options.getRole('support_role');
     const row = new ActionRowBuilder().addComponents(
@@ -480,7 +480,7 @@ client.on(Events.InteractionCreate, async interaction => {
   if (!interaction.isChatInputCommand()) return;
 
   try {
-    const { commandName } = interaction;
+    const commandName = commandNameOf(interaction);
 
     if (commandName === 'protection') {
       const action = interaction.options.getString('action', true);
