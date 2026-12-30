@@ -411,13 +411,29 @@ client.on(Events.InteractionCreate, async interaction => {
         if (!isOwner && !canManage) {
           return interaction.reply({ content: 'ما عندك صلاحية إغلاق هذه التذكرة.', ephemeral: true });
         }
+        const ticketChannel = interaction.channel;
+        const messages = await ticketChannel.messages.fetch({ limit: 100 }).catch(() => null);
+        if (messages) {
+          const transcript = [...messages.values()].sort((a, b) => a.createdTimestamp - b.createdTimestamp)
+            .map(message => {
+              const attachments = [...message.attachments.values()].map(file => file.url).join(' ');
+              return '[' + new Date(message.createdTimestamp).toISOString() + '] ' +
+                message.author.tag + ': ' + (message.content || '') +
+                (attachments ? ' [مرفقات: ' + attachments + ']' : '');
+            }).join('\n');
+          const transcriptFile = new AttachmentBuilder(Buffer.from(transcript || 'لا توجد رسائل نصية.', 'utf8'),
+            { name: 'ticket-' + ticketChannel.id + '-transcript.txt' });
+          await sendGuildLog(interaction.guild, '📁 نسخة محادثة التذكرة ' + ticketChannel.name +
+            '، أغلقها ' + interaction.user.tag + '.', [transcriptFile]);
+        }
         if (ownerId) {
-          await interaction.channel.permissionOverwrites.edit(ownerId, {
+          await ticketChannel.permissionOverwrites.edit(ownerId, {
             SendMessages: false,
             AttachFiles: false
           }).catch(() => null);
         }
         stats.record(interaction.guild.id, 'ticket_close', interaction.user.id);
+        await sendGuildLog(interaction.guild, '🔒 أُغلقت التذكرة ' + ticketChannel.name + ' بواسطة ' + interaction.user.tag + '.');
         await interaction.reply({ content: '🔒 تم إغلاق التذكرة، وسيتم حذفها خلال 5 ثوانٍ.' });
         setTimeout(async () => {
           await interaction.channel.delete('NEXORA ticket closed').catch(error => {
@@ -591,9 +607,11 @@ client.on(Events.InteractionCreate, async interaction => {
 
       if (commandName === 'role-add') {
         await target.roles.add(role, `Role added by ${interaction.user.tag}`);
+        await sendGuildLog(interaction.guild, '➕ أضاف ' + interaction.user.tag + ' رتبة ' + role.name + ' إلى ' + target.user.tag + '.');
         return interaction.reply({ content: `✅ تمت إضافة رتبة **${role.name}** إلى ${target}.` });
       }
       await target.roles.remove(role, `Role removed by ${interaction.user.tag}`);
+      await sendGuildLog(interaction.guild, '➖ أزال ' + interaction.user.tag + ' رتبة ' + role.name + ' من ' + target.user.tag + '.');
       return interaction.reply({ content: `✅ تمت إزالة رتبة **${role.name}** من ${target}.` });
     }
 
@@ -666,6 +684,11 @@ client.on(Events.InteractionCreate, async interaction => {
       if (!target.moderatable) {
         return interaction.reply({ content: 'لا أستطيع تنفيذ الإجراء على هذا العضو. تأكد أن رتبة البوت أعلى من رتبته وأنه ليس مالك السيرفر.', ephemeral: true });
       }
+      const actor = await interaction.guild.members.fetch(interaction.user.id);
+      if (target.id === interaction.guild.ownerId ||
+          (actor.id !== interaction.guild.ownerId && target.roles.highest.position >= actor.roles.highest.position)) {
+        return interaction.reply({ content: 'لا يمكنك تطبيق العقوبة على عضو رتبته مساوية لرتبتك أو أعلى منها.', ephemeral: true });
+      }
       if (target.id === interaction.user.id) {
         return interaction.reply({ content: 'لا يمكنك تطبيق العقوبة على نفسك.', ephemeral: true });
       }
@@ -673,6 +696,7 @@ client.on(Events.InteractionCreate, async interaction => {
       if (commandName === 'timeout') {
         const minutes = interaction.options.getInteger('minutes', true);
         await target.timeout(minutes * 60 * 1000, reason);
+        await sendGuildLog(interaction.guild, '🔇 تم إسكات ' + target.user.tag + ' لمدة ' + minutes + ' دقيقة بواسطة ' + interaction.user.tag + '. السبب: ' + reason);
         stats.record(interaction.guild.id, 'timeout', target.id);
         return interaction.reply({ content: `🔇 تم إسكات **${target.user.tag}** لمدة **${minutes} دقيقة**. السبب: ${reason}` });
       }
@@ -681,6 +705,7 @@ client.on(Events.InteractionCreate, async interaction => {
         return interaction.reply({ content: 'هذا العضو ليس عليه تايم حاليًا.', ephemeral: true });
       }
       await target.timeout(null, reason);
+      await sendGuildLog(interaction.guild, '🔊 تم فك التايم عن ' + target.user.tag + ' بواسطة ' + interaction.user.tag + '. السبب: ' + reason);
       return interaction.reply({ content: `🔊 تم فك التايم عن **${target.user.tag}**.` });
     }
 
@@ -688,12 +713,18 @@ client.on(Events.InteractionCreate, async interaction => {
       const target = interaction.options.getUser('member', true);
       const reason = interaction.options.getString('reason') || 'لم يُذكر سبب';
       const member = await interaction.guild.members.fetch(target.id);
+      const actor = await interaction.guild.members.fetch(interaction.user.id);
+      if (target.id === interaction.guild.ownerId ||
+          (actor.id !== interaction.guild.ownerId && member.roles.highest.position >= actor.roles.highest.position)) {
+        return interaction.reply({ content: 'لا يمكنك تنفيذ هذا الإجراء على عضو رتبته مساوية لرتبتك أو أعلى منها.', ephemeral: true });
+      }
       const canModerateTarget = commandName === 'kick' ? member.kickable : member.bannable;
       if (!canModerateTarget) {
         return interaction.reply({ content: 'لا أستطيع تنفيذ هذا الإجراء على العضو. تحقق من صلاحية Kick Members أو Ban Members ومن ترتيب الرتب.', ephemeral: true });
       }
       if (commandName === 'kick') { await member.kick(reason); stats.record(interaction.guild.id, 'kick', target.id); }
       else { await member.ban({ reason }); stats.record(interaction.guild.id, 'ban', target.id); }
+      await sendGuildLog(interaction.guild, '⛔ ' + (commandName === 'kick' ? 'طرد' : 'حظر') + ' ' + target.tag + ' بواسطة ' + interaction.user.tag + '. السبب: ' + reason);
       return interaction.reply(`تم ${commandName === 'kick' ? 'طرد' : 'حظر'} **${target.tag}**. السبب: ${reason}`);
     }
   } catch (error) {
