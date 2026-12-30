@@ -3,10 +3,28 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   Client, GatewayIntentBits, Events, EmbedBuilder, PermissionFlagsBits, AuditLogEvent,
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, AttachmentBuilder
 } = require('discord.js');
 const { joinVoiceChannel, getVoiceConnection, entersState, VoiceConnectionStatus } = require('@discordjs/voice');
 const stats = require('./stats');
+
+const guildSettingsFile = path.join(__dirname, '..', 'data', 'guild-settings.json');
+function readGuildSettings() {
+  try { return JSON.parse(fs.readFileSync(guildSettingsFile, 'utf8')); }
+  catch { return {}; }
+}
+function writeGuildSettings(data) {
+  fs.mkdirSync(path.dirname(guildSettingsFile), { recursive: true });
+  fs.writeFileSync(guildSettingsFile, JSON.stringify(data, null, 2));
+}
+async function sendGuildLog(guild, content, files = []) {
+  const settings = readGuildSettings();
+  const channelId = settings[guild.id]?.logChannelId;
+  if (!channelId) return;
+  const channel = await guild.channels.fetch(channelId).catch(() => null);
+  if (!channel?.isTextBased()) return;
+  await channel.send({ content, files, allowedMentions: { parse: [] } }).catch(error => console.error('NEXORA log delivery failed:', error));
+}
 
 if (!process.env.DISCORD_TOKEN) {
   throw new Error('Missing DISCORD_TOKEN environment variable.');
@@ -258,31 +276,29 @@ client.once(Events.ClientReady, readyClient => {
 });
 
 
-client.on(Events.GuildMemberRemove, member => stats.record(member.guild.id, 'leave', member.id));
+client.on(Events.GuildMemberRemove, member => {
+  stats.record(member.guild.id, 'leave', member.id);
+  sendGuildLog(member.guild, '📤 غادر العضو ' + member.user.tag + ' (' + member.id + ').').catch(() => null);
+});
 
 client.on(Events.GuildMemberAdd, async member => {
-  if (member.guild.id !== '1492065493668855820') return;
-
+  const settings = readGuildSettings();
+  const channelId = settings[member.guild.id]?.welcomeChannelId;
+  if (!channelId) return;
   try {
-    const channel = await member.guild.channels.fetch('1492077835148460103');
-    if (!channel || !channel.isTextBased()) {
-      console.error('Welcome channel is missing or is not a text channel.');
-      return;
-    }
-
+    const channel = await member.guild.channels.fetch(channelId).catch(() => null);
+    if (!channel?.isTextBased()) return;
     const embed = new EmbedBuilder()
       .setColor(0x5865F2)
       .setTitle('ياهلا ومرحبا بك! 🎉')
-      .setDescription(`نورت السيرفر يا ${member} 💙\nنتمنى لك وقتًا ممتعًا معنا!`)
+      .setDescription('نورت السيرفر يا ' + member + ' 💙\nنتمنى لك وقتًا ممتعًا معنا!')
       .setThumbnail(member.user.displayAvatarURL({ size: 256 }))
-      .addFields({ name: 'أنت العضو رقم', value: `#${member.guild.memberCount}`, inline: true })
+      .addFields({ name: 'أنت العضو رقم', value: '#' + member.guild.memberCount, inline: true })
       .setFooter({ text: 'NEXORA • Welcome' })
       .setTimestamp();
-
     await channel.send({ embeds: [embed] });
-  } catch (error) {
-    console.error('Welcome message failed:', error);
-  }
+    await sendGuildLog(member.guild, '📥 انضم العضو ' + member.user.tag + ' (' + member.id + ').');
+  } catch (error) { console.error('Welcome message failed:', error); }
 });
 
 
@@ -298,6 +314,8 @@ function requiredPermission(commandName) {
     'role-add': PermissionFlagsBits.ManageRoles,
     'role-remove': PermissionFlagsBits.ManageRoles,
     'ticket-setup': PermissionFlagsBits.ManageGuild,
+    'welcome-setup': PermissionFlagsBits.ManageGuild,
+    'log-setup': PermissionFlagsBits.ManageGuild,
     'voice-setup': PermissionFlagsBits.ManageGuild,
     'timeout': PermissionFlagsBits.ModerateMembers,
     'untimeout': PermissionFlagsBits.ModerateMembers,
@@ -486,6 +504,24 @@ client.on(Events.InteractionCreate, async interaction => {
     return interaction.reply({ content: `✅ تم إعداد نظام الرومات الصوتية. ادخل <#${createChannel.id}> لإنشاء رومك المؤقت، وستظهر لك قناة تحكم خاصة.`, ephemeral: true });
   }
 
+  if (commandNameOf(interaction) === 'welcome-setup' || commandNameOf(interaction) === 'log-setup') {
+    const channel = interaction.options.getChannel('channel', true);
+    const botMember = await interaction.guild.members.fetchMe();
+    const perms = channel.permissionsFor(botMember);
+    if (!perms?.has(PermissionFlagsBits.ViewChannel) || !perms?.has(PermissionFlagsBits.SendMessages)) {
+      return interaction.reply({ content: 'أحتاج صلاحيتَي View Channel وSend Messages في القناة المحددة.', ephemeral: true });
+    }
+    const settings = readGuildSettings();
+    settings[interaction.guild.id] = settings[interaction.guild.id] || {};
+    if (commandNameOf(interaction) === 'welcome-setup') {
+      settings[interaction.guild.id].welcomeChannelId = channel.id;
+      writeGuildSettings(settings);
+      return interaction.reply({ content: '✅ تم ضبط قناة الترحيب: ' + channel, ephemeral: true });
+    }
+    settings[interaction.guild.id].logChannelId = channel.id;
+    writeGuildSettings(settings);
+    return interaction.reply({ content: '✅ تم ضبط قناة سجلات NEXORA: ' + channel, ephemeral: true });
+  }
   if (commandNameOf(interaction) === 'ticket-setup') {
     const category = interaction.options.getChannel('category');
     const supportRole = interaction.options.getRole('support_role');
