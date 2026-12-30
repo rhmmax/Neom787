@@ -508,6 +508,11 @@ client.on(Events.InteractionCreate, async interaction => {
 
 client.on(Events.InteractionCreate, async interaction => {
   if (!interaction.isChatInputCommand()) return;
+  const routedCommandName = commandNameOf(interaction);
+  const neededPermission = requiredPermission(routedCommandName);
+  if (neededPermission && !interaction.memberPermissions?.has(neededPermission)) {
+    return interaction.reply({ content: 'ما عندك الصلاحية المطلوبة لاستخدام هذا الأمر.', ephemeral: true });
+  }
 
   try {
     const commandName = commandNameOf(interaction);
