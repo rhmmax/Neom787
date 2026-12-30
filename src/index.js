@@ -254,7 +254,7 @@ client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
 
 client.once(Events.ClientReady, readyClient => {
   console.log(`Logged in as ${readyClient.user.tag}`);
-  readyClient.user.setActivity('Neom787 | /help');
+  readyClient.user.setActivity('NEXORA | /services help');
 });
 
 
@@ -562,7 +562,10 @@ client.on(Events.InteractionCreate, async interaction => {
     }
 
     if (commandName === 'help') {
-      return interaction.reply({ content: '**أوامر Neom787**\\n`/ping` — سرعة الاستجابة\\n`/server` — معلومات السيرفر\\n`/user` — معلومات حسابك\\n`/say` — إرسال رسالة\\n`/clear` — حذف رسائل\\n`/kick` — طرد عضو\\n`/ban` — حظر عضو\n`/ticket-setup` — إعداد التذاكر\n`/role-add` — إضافة رتبة\n`/role-remove` — إزالة رتبة\\n`/timeout` — إسكات عضو مؤقتًا\\n`/untimeout` — فك الإسكات\\n`/join` — دخول البوت إلى رومك الصوتي\\n`/leave` — خروج البوت من الروم الصوتي\\n`/protection` — إعدادات الحماية', ephemeral: true });
+      return interaction.reply({
+        content: '**NEXORA | قائمة الأوامر**\\n🛠️ **ADMIN**\\n/admin role-add — إضافة رتبة\\n/admin role-remove — إزالة رتبة\\n/admin ticket-setup — إعداد التذاكر\\n/admin voice-setup — إعداد الرومات الصوتية\\n/admin timeout و /admin untimeout — إدارة التايم\\n/admin kick و /admin ban — العقوبات\\n/admin clear — حذف الرسائل\\n\\n⚙️ **SERVICES**\\n/services stats — الإحصائيات\\n/services ping — سرعة البوت\\n/services server و /services user — المعلومات\\n/services say — إرسال رسالة\\n/services join و /services leave — الرومات الصوتية\\n\\n🛡️ **SECURITY**\\n/security protection — إعدادات الحماية',
+        ephemeral: true
+      });
     }
 
     if (commandName === 'stats') {
