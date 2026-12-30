@@ -361,7 +361,7 @@ client.on(Events.InteractionCreate, async interaction => {
         }
 
         const ticket = await interaction.guild.channels.create({
-          name: `ticket-${interaction.user.username}`.toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 90),
+          name: `ticket-${interaction.user.username}`.toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 80) + `-${interaction.user.id}`,
           type: ChannelType.GuildText,
           parent: categoryId === 'none' ? null : categoryId,
           topic: `nexora-ticket-owner:${interaction.user.id}`,
@@ -524,7 +524,7 @@ client.on(Events.InteractionCreate, async interaction => {
       if (action === 'status') {
         return interaction.reply({ content: `🛡️ نظام حماية NEXORA: **${enabled ? 'مُفعّل' : 'مُعطّل'}**\\n• Anti-Spam: سرعة الرسائل والتكرار والمنشنات والروابط، مع تصعيد التايم من دقيقة إلى 5 ثم 15 دقيقة.\\n• Anti-Raid: تنبيه عند 8 انضمامات خلال 10 ثوانٍ.\\n• Anti-Nuke: رصد 3 إجراءات إدارية خطرة خلال 10 ثوانٍ = تايم 10 دقائق.`, ephemeral: true });
       }
-      settings[interaction.guild.id] = { enabled: action === 'enable' };
+      settings[interaction.guild.id] = { ...(settings[interaction.guild.id] || {}), enabled: action === 'enable' };
       writeProtectionSettings(settings);
       return interaction.reply({ content: action === 'enable' ? '🛡️ تم تشغيل نظام الحماية الكامل.' : 'تم إيقاف نظام الحماية.', ephemeral: true });
     }
@@ -652,8 +652,9 @@ client.on(Events.InteractionCreate, async interaction => {
       const target = interaction.options.getUser('member', true);
       const reason = interaction.options.getString('reason') || 'لم يُذكر سبب';
       const member = await interaction.guild.members.fetch(target.id);
-      if (!member.moderatable) {
-        return interaction.reply({ content: 'لا أستطيع تنفيذ الإجراء على هذا العضو. تحقق من صلاحياتي وترتيب الرتب.', ephemeral: true });
+      const canModerateTarget = commandName === 'kick' ? member.kickable : member.bannable;
+      if (!canModerateTarget) {
+        return interaction.reply({ content: 'لا أستطيع تنفيذ هذا الإجراء على العضو. تحقق من صلاحية Kick Members أو Ban Members ومن ترتيب الرتب.', ephemeral: true });
       }
       if (commandName === 'kick') { await member.kick(reason); stats.record(interaction.guild.id, 'kick', target.id); }
       else { await member.ban({ reason }); stats.record(interaction.guild.id, 'ban', target.id); }
