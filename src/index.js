@@ -271,6 +271,7 @@ client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
 });
 
 client.once(Events.ClientReady, readyClient => {
+  require('./islamic').start(readyClient);
   console.log(`Logged in as ${readyClient.user.tag}`);
   readyClient.user.setActivity('NEXORA | /services help');
 });
