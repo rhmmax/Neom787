@@ -60,4 +60,14 @@ const security = new SlashCommandBuilder()
         { name: 'حالة الحماية', value: 'status' }
       )));
 
-module.exports = [admin, services, security].map(command => command.toJSON());
+
+const islamic = new SlashCommandBuilder()
+  .setName('islamic')
+  .setDescription('النشر التلقائي للأذكار والآيات')
+  .addSubcommand(s => s.setName('setup').setDescription('تحديد قناة النشر التلقائي')
+    .addChannelOption(o => o.setName('channel').setDescription('قناة الأذكار والآيات').addChannelTypes(0).setRequired(true)))
+  .addSubcommand(s => s.setName('enable').setDescription('تشغيل النشر التلقائي'))
+  .addSubcommand(s => s.setName('disable').setDescription('إيقاف النشر التلقائي'))
+  .addSubcommand(s => s.setName('status').setDescription('عرض حالة النشر التلقائي'));
+
+module.exports = [admin, services, security, islamic].map(command => command.toJSON());
